@@ -34,7 +34,7 @@ Blok IP kelompok: `192.242.0.0/21`
    - **Unused** = jumlah usable - Usage.
 5. Gambar hasil alokasi sebagai pohon pembelahan blok.
 
-Tabel yang sama tersedia di [Google Sheets](https://docs.google.com/spreadsheets/d/1Q23jUv8NOdlUTQ81cDKa8k5UKBX4nV79DfX7sEiNQI0/edit?usp=sharing).
+Tabel yang sama tersedia di [Tabel VLSM](soal1-10/PKDJK-VLSM.xlsx).
 
 #### Subnet LAN (17)
 
@@ -131,6 +131,8 @@ Pohon dibuat dengan membelah blok `/21` menjadi dua anak berukuran sama secara b
 
 ### Subnet pada jalur Dummy-Plug ke Armisael
 
+![pohon](soal1-10/pohon_vlsm.png)
+
 Jalur paket: Dummy-Plug → Switch-Lab → Ritsuko → Asuka → Gendou → Shigeru → Switch-Monolith → Armisael.
 
 | Segmen jalur | Subnet |
@@ -141,7 +143,7 @@ Jalur paket: Dummy-Plug → Switch-Lab → Ritsuko → Asuka → Gendou → Shig
 | Gendou ke Shigeru | Link Shigeru `192.242.4.156/30` |
 | Shigeru ke Armisael | LAN Monolith `192.242.4.88/29` |
 
-## Contoh Hitungan Satu Subnet
+### Contoh Hitungan Satu Subnet
 
 Contoh: **Dock-Crew** (12 host, gateway Mari).
 
@@ -217,7 +219,7 @@ Contoh: **Dock-Crew** (12 host, gateway Mari).
  
 ### Konfigurasi
  
-Script lengkap konfigurasi tiap nodes ada di [lampiran](#lampiran-isi-akhir-gendosh).
+Script lengkap konfigurasi tiap nodes ada di [script konfigurasi](soal1-10/script-soal.md).
  
 ### Verifikasi
  
@@ -225,13 +227,7 @@ Script lengkap konfigurasi tiap nodes ada di [lampiran](#lampiran-isi-akhir-gend
  
 Dijalankan di 17 router, hasilnya harus sesuai tabel `interface dan IP`, dengan status `UP`.
  
-![ip -br a di seluruh router](img/06-ip-br-router.png)
- 
-> **Gambar 5.** Output `ip -br a` pada setiap router. Tiap interface menampilkan status `UP` dan IP sesuai tabel C.3. *(Screenshot `ip -br a` dari 17 router. Boleh dikumpulkan menjadi beberapa gambar atau kolase.)*
- 
-![dhclient Gendou](img/05-dhclient-bootstrap.png)
- 
-> **Gambar 6.** Gendou pada `eth0` mendapat IP dari DHCP NAT1 (alamat `192.168.122.x`). *(Screenshot `ip -br a` Gendou setelah `dhclient -v eth0`.)*
+![soal2](soal1-10/2.a.ip-gendou.png)
  
 ### Ping dua ujung tiap link
  
@@ -268,9 +264,9 @@ Target tiap router:
 | Misato | 192.242.4.149 |
 | Kaji | 192.242.4.169 |
  
-![Ping dua ujung link](img/07-ping-link.png)
- 
-> **Gambar 7.** Hasil `cek.sh` pada setiap router, seluruhnya `OK`. *(Screenshot output `bash /root/cek.sh` dari semua router. Boleh dikumpulkan menjadi beberapa gambar.)*
+![soal2](soal1-10/2.b.ping-gendou.png)
+![soal2](soal1-10/2.b.ping-kaworu.png)
+![soal2](soal1-10/2.b.ping-yui.png)
  
 ---
  
@@ -316,7 +312,7 @@ Target tiap router:
 | Misato | 192.242.4.149 |
 | Kaji | 192.242.4.169 |
  
-Rute-rute ini ditulis dengan `ip route replace` (versi lengkap tersedia di file ...) dan dimasukkan ke script konfigurasi masing-masing router (di bawah baris IP), supaya tetap ada setiap kali script dijalankan. Contoh:
+Rute-rute ini ditulis dengan `ip route replace` (versi lengkap tersedia di file [script konfigurasi](soal1-10/script-soal.md)) dan dimasukkan ke script konfigurasi masing-masing router (di bawah baris IP), supaya tetap ada setiap kali script dijalankan. Contoh:
  
 ```bash
 # Yui
@@ -358,17 +354,12 @@ ping -c3 192.242.3.190     # Sachiel
 ping -c3 192.242.2.254     # Comm-Net
 ```
  
-![ip route Gendou](img/08-ip-route-gendou.png)
- 
-> **Gambar 8.** Tabel rute Gendou (`ip route`): default route ke NAT1, 25 rute statis ke next hop masing-masing, dan rute terhubung langsung. *(Screenshot `ip route` di Gendou.)*
- 
-![ip route router lain](img/09-ip-route-router.png)
- 
-> **Gambar 9.** Tabel rute Yui (default route dan tiga rute ke anak) dan salah satu router ujung (satu default route). *(Screenshot `ip route` Yui dan satu router ujung, misalnya Rei.)*
- 
-![Ping Armisael](img/10-ping-armisael.png)
- 
-> **Gambar 10.** Ping dari Armisael ke Lilith, Sachiel, dan Comm-Net, ketiganya berhasil tanpa packet loss. *(Screenshot tiga perintah ping di Armisael.)*
+![soal3](soal1-10/3.br-route1.png)
+![soal3](soal1-10/3.br-route2.png)
+![soal3](soal1-10/3.br-route3.png)
+![soal3](soal1-10/3.br-route4.png)
+
+![soal3](soal1-10/3.ping-armisael.png)
  
 ---
 
@@ -404,18 +395,11 @@ iptables -t nat -L POSTROUTING -n -v
 ping -c3 8.8.8.8
 ping -c3 deb.debian.org
 ```
- 
-![Rule NAT Gendou](img/11-nat-rule.png)
- 
-> **Gambar 11.** Output `iptables -t nat -S` di Gendou, menampilkan satu rule `MASQUERADE` untuk sumber `192.242.0.0/21` dengan interface keluar `eth0`. *(Screenshot `iptables -t nat -S` di Gendou.)*
- 
-![Ping internet dari Armisael dan Lilith](img/12-ping-internet.png)
- 
-> **Gambar 12.** Ping `8.8.8.8` dan `deb.debian.org` dari Armisael dan dari Lilith, semuanya berhasil. *(Screenshot empat perintah ping, dua di Armisael dan dua di Lilith.)*
- 
-![Counter NAT](img/13-counter-nat.png)
- 
-> **Gambar 13.** Output `iptables -t nat -L POSTROUTING -n -v` di Gendou setelah ping. Counter `pkts` pada rule `MASQUERADE` bertambah, membuktikan paket benar-benar diterjemahkan. *(Screenshot counter rule NAT setelah ping dari Armisael dan Lilith.)*
+
+![soal4](soal1-10/4.ping-armisael-lilith.png)
+
+Sebelum dan sesudah
+![soal4](soal1-10/4.nat-gendou.png)
 
 ---
 
@@ -463,32 +447,14 @@ ping -c2 192.242.4.157         # internal ke Gendou (butir d)
 ping -c2 8.8.8.8               # Gendou sendiri tetap bisa keluar
 ```
  
-Hasil `iptables -S` di Gendou yang diharapkan:
- 
-```text
--P INPUT DROP
--P FORWARD DROP
--P OUTPUT ACCEPT
--A INPUT -i lo -j ACCEPT
--A INPUT -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
--A INPUT -s 192.242.0.0/21 -j ACCEPT
--A INPUT -i eth0 -p udp -m udp --sport 67 --dport 68 -j ACCEPT
--A FORWARD -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
--A FORWARD -s 192.242.0.0/21 -o eth0 -j ACCEPT
--A FORWARD -s 192.242.0.0/21 -d 192.242.0.0/21 -j ACCEPT
-```
- 
-![iptables -S Gendou](img/14-iptables-s-gendou.png)
- 
-> **Gambar 14.** Output `iptables -S` di Gendou: policy `INPUT` dan `FORWARD` bernilai `DROP`, disertai empat rule INPUT dan tiga rule FORWARD. Di bawahnya ditampilkan `iptables -t nat -S` dengan rule `MASQUERADE` yang masih ada. *(Screenshot `iptables -S` dan `iptables -t nat -S` di Gendou.)*
- 
-![Ping setelah firewall](img/15-ping-after-fw.png)
- 
-> **Gambar 15.** Setelah firewall aktif, ping dari Armisael ke `8.8.8.8`, `deb.debian.org`, Lilith (antar-LAN), dan Gendou (`192.242.4.157`) masih berhasil, begitu pula ping `8.8.8.8` dari Gendou sendiri. *(Screenshot semua perintah ping tersebut.)*
- 
-### Kenapa Koneksi dari NAT1 Ditolak
- 
-Tidak ada rule `ACCEPT` untuk koneksi baru yang masuk lewat `eth0`. Satu-satunya yang diizinkan masuk dari arah NAT1 adalah paket DHCP (UDP port 67 ke 68) di chain `INPUT` serta balasan koneksi yang sudah ada (`ESTABLISHED,RELATED`). Koneksi baru dari sisi NAT1 tidak memenuhi rule mana pun dan jatuh ke policy `DROP`.
+
+![soal5](soal1-10/5.iptables-gendou.png)
+
+![soal5](soal1-10/5.ping-gugel-gendou.png)
+
+![soal5](soal1-10/5.ping-gugel-armisael.png)
+
+![soal5](soal1-10/5.ping-lan-armisael.png)
  
 ---
 
@@ -500,39 +466,39 @@ Tidak ada rule `ACCEPT` untuk koneksi baru yang masuk lewat `eth0`. Satu-satunya
  
 Interface semua host adalah `eth0`.
  
-| Node | Switch | File script | IP | Prefix | Netmask | Gateway |
-|---|---|---|---|---|---|---|
-| Quarters | Quarters | `quarters.sh` | 192.242.0.2 | /23 | 255.255.254.0 | 192.242.0.1 |
-| Comm-Net | Comm | `commnet.sh` | 192.242.2.2 | /24 | 255.255.255.0 | 192.242.2.1 |
-| Hangar-Crew | Hangar | `hangar.sh` | 192.242.3.2 | /25 | 255.255.255.128 | 192.242.3.1 |
-| Sachiel | Bunker | `sachiel.sh` | 192.242.3.130 | /26 | 255.255.255.192 | 192.242.3.129 |
-| Medic-Bay | Medic | `medicbay.sh` | 192.242.3.194 | /27 | 255.255.255.224 | 192.242.3.193 |
-| Pen-Pen | Medic | `penpen.sh` | 192.242.3.195 | /27 | 255.255.255.224 | 192.242.3.193 |
-| Relay-Node | Relay | `relay.sh` | 192.242.3.226 | /27 | 255.255.255.224 | 192.242.3.225 |
-| Garden-Staff | Garden | `garden.sh` | 192.242.4.2 | /27 | 255.255.255.224 | 192.242.4.1 |
-| Dock-Crew | Dock | `dock.sh` | 192.242.4.34 | /28 | 255.255.255.240 | 192.242.4.33 |
-| Entry-Plug | Lab | `entryplug.sh` | 192.242.4.50 | /29 | 255.255.255.248 | 192.242.4.49 |
-| Dummy-Plug | Lab | `dummyplug.sh` | 192.242.4.51 | /29 | 255.255.255.248 | 192.242.4.49 |
-| Radar-Array | Radar | `radar.sh` | 192.242.4.58 | /29 | 255.255.255.248 | 192.242.4.57 |
-| Magi-Casper | Terminal | `casper.sh` | 192.242.4.66 | /29 | 255.255.255.248 | 192.242.4.65 |
-| Magi-Balthasar | Terminal | `balthasar.sh` | 192.242.4.67 | /29 | 255.255.255.248 | 192.242.4.65 |
-| Magi-Melchior | Terminal | `melchior.sh` | 192.242.4.68 | /29 | 255.255.255.248 | 192.242.4.65 |
-| Unit-01 | Cage | `unit01.sh` | 192.242.4.74 | /29 | 255.255.255.248 | 192.242.4.73 |
-| Unit-02 | Cage | `unit02.sh` | 192.242.4.75 | /29 | 255.255.255.248 | 192.242.4.73 |
-| Unit-00 | Cage | `unit00.sh` | 192.242.4.76 | /29 | 255.255.255.248 | 192.242.4.73 |
-| Lilith | Dogma | `lilith.sh` | 192.242.4.82 | /29 | 255.255.255.248 | 192.242.4.81 |
-| Adam | Dogma | `adam.sh` | 192.242.4.83 | /29 | 255.255.255.248 | 192.242.4.81 |
-| Zeruel | Monolith | `zeruel.sh` | 192.242.4.90 | /29 | 255.255.255.248 | 192.242.4.89 |
-| Armisael | Monolith | `armisael.sh` | 192.242.4.91 | /29 | 255.255.255.248 | 192.242.4.89 |
-| Archive-Vault | Archive | `archive.sh` | 192.242.4.98 | /30 | 255.255.255.252 | 192.242.4.97 |
-| Spy | Intel | `spy.sh` | 192.242.4.102 | /30 | 255.255.255.252 | 192.242.4.101 |
-| Tokyo3-Core | Cmd | `tokyo3.sh` | 192.242.4.106 | /30 | 255.255.255.252 | 192.242.4.105 |
+| Node | IP | Prefix | Netmask | Gateway |
+|---|---|---|---|---|
+| Quarters | 192.242.0.2 | /23 | 255.255.254.0 | 192.242.0.1 |
+| Comm-Net | 192.242.2.2 | /24 | 255.255.255.0 | 192.242.2.1 |
+| Hangar-Crew | 192.242.3.2 | /25 | 255.255.255.128 | 192.242.3.1 |
+| Sachiel | 192.242.3.130 | /26 | 255.255.255.192 | 192.242.3.129 |
+| Medic-Bay | 192.242.3.194 | /27 | 255.255.255.224 | 192.242.3.193 |
+| Pen-Pen | 192.242.3.195 | /27 | 255.255.255.224 | 192.242.3.193 |
+| Relay-Node | 192.242.3.226 | /27 | 255.255.255.224 | 192.242.3.225 |
+| Garden-Staff | 192.242.4.2 | /27 | 255.255.255.224 | 192.242.4.1 |
+| Dock-Crew | 192.242.4.34 | /28 | 255.255.255.240 | 192.242.4.33 |
+| Entry-Plug | 192.242.4.50 | /29 | 255.255.255.248 | 192.242.4.49 |
+| Dummy-Plug | 192.242.4.51 | /29 | 255.255.255.248 | 192.242.4.49 |
+| Radar-Array | 192.242.4.58 | /29 | 255.255.255.248 | 192.242.4.57 |
+| Magi-Casper | 192.242.4.66 | /29 | 255.255.255.248 | 192.242.4.65 |
+| Magi-Balthasar | 192.242.4.67 | /29 | 255.255.255.248 | 192.242.4.65 |
+| Magi-Melchior | 192.242.4.68 | /29 | 255.255.255.248 | 192.242.4.65 |
+| Unit-01 | 192.242.4.74 | /29 | 255.255.255.248 | 192.242.4.73 |
+| Unit-02 | 192.242.4.75 | /29 | 255.255.255.248 | 192.242.4.73 |
+| Unit-00 | 192.242.4.76 | /29 | 255.255.255.248 | 192.242.4.73 |
+| Lilith | 192.242.4.82 | /29 | 255.255.255.248 | 192.242.4.81 |
+| Adam | 192.242.4.83 | /29 | 255.255.255.248 | 192.242.4.81 |
+| Zeruel | 192.242.4.90 | /29 | 255.255.255.248 | 192.242.4.89 |
+| Armisael | 192.242.4.91 | /29 | 255.255.255.248 | 192.242.4.89 |
+| Archive-Vault | 192.242.4.98 | /30 | 255.255.255.252 | 192.242.4.97 |
+| Spy | 192.242.4.102 | /30 | 255.255.255.252 | 192.242.4.101 |
+| Tokyo3-Core | 192.242.4.106 | /30 | 255.255.255.252 | 192.242.4.105 |
  
 Setiap IP adalah IP usable pertama setelah gateway, lalu bertambah satu per node sesuai urutan. Seluruh alamat berada dalam range usable subnet masing-masing pada tabel Soal 1.
  
 ### Konfigurasi
  
-Setiap node memakai dua file dengan fungsi berbeda. Versi lengkap ada di file... Contoh untuk Unit-01:
+Setiap node memakai dua file dengan fungsi berbeda. Versi lengkap ada di file [script konfigurasi](soal1-10/script-soal.md). Contoh untuk Unit-01:
  
 **1. Script di `/root`**:
  
@@ -570,10 +536,7 @@ ip -br a
 ip route
 ping -c3 192.242.4.73
 ```
- 
-![ip -br dan ping gateway Unit-01](img/16-ip-br-unit01.png)
- 
-> **Gambar 16.** Output `ip -br a` pada Unit-01 yang menampilkan `eth0` berstatus `UP` dengan IP `192.242.4.74/29`, `ip route` dengan `default via 192.242.4.73`, dan ping ke gateway `192.242.4.73` yang berhasil. *(Screenshot ketiga perintah di console Unit-01.)*
+![soal6](soal1-10/6.conf-unit01-before.png)
  
 #### Pembuktian persistensi (setelah restart)
  
@@ -586,29 +549,7 @@ cat /etc/resolv.conf
 ls /root
 ```
  
-Hasil yang menunjukkan konfigurasi bertahan: IP `192.242.4.74/29` dan `default via 192.242.4.73` sudah ada, `nameserver` terisi, dan file `unit01.sh` masih berada di `/root`.
- 
-![Unit-01 setelah restart](img/17-restart-unit01.png)
- 
-> **Gambar 17.** Console Unit-01 setelah di-Stop dan di-Start ulang. IP, default route, dan DNS sudah terpasang tanpa menjalankan script, dan `/root/unit01.sh` masih ada. *(Screenshot `ip -br a`, `ip route`, `cat /etc/resolv.conf`, dan `ls /root` setelah restart.)*
- 
-#### Pengujian tambahan
- 
-```bash
-# dari Unit-01
-ping -c2 192.242.4.82      # Lilith, antar-LAN
-ping -c2 8.8.8.8
-ping -c2 deb.debian.org
- 
-# dari Armisael (IP permanen 192.242.4.91)
-ping -c2 192.242.4.82      # Lilith
-ping -c2 192.242.3.130     # Sachiel
-ping -c2 192.242.2.2       # Comm-Net
-```
- 
-![IP node lain](img/18-ip-br-node-lain.png)
- 
-> **Gambar 18.** Contoh `ip -br a` dari beberapa node lain (misalnya Armisael, Lilith, Pen-Pen, dan Medic-Bay) yang menunjukkan IP permanen sesuai tabel G.3. *(Screenshot atau kolase `ip -br a` dari beberapa node, termasuk Pen-Pen dan Medic-Bay karena keduanya merupakan kasus urutan khusus.)*
+![soal6](soal1-10/6.conf-unit01-after.png)
  
 ---
 
@@ -660,10 +601,6 @@ ss -tln
  
 Port `5000` muncul pada ketiga node, dan port `5001` hanya pada Balthasar, semuanya berstatus `LISTEN`.
  
-![Listener MAGI](img/19-listener-ss.png)
- 
-> **Gambar 19.** Output `ss -tln` pada Casper (port 5000), Balthasar (port 5000 dan 5001), dan Melchior (port 5000), semuanya `LISTEN`. *(Screenshot `ss -tln` dari ketiga node MAGI.)*
- 
 #### Kirim pesan dari Lilith
  
 ```bash
@@ -672,12 +609,6 @@ echo "halo balthasar port 5000" | nc -q 1 -w 3 192.242.4.67 5000
 echo "halo balthasar port 5001" | nc -q 1 -w 3 192.242.4.67 5001
 echo "halo melchior dari lilith" | nc -q 1 -w 3 192.242.4.68 5000
 ```
- 
-Opsi `-w 3` membatasi timeout koneksi tiga detik, dan `-q 1` menutup koneksi satu detik setelah pesan terkirim agar perintah tidak menggantung.
- 
-![Pengiriman pesan dari Lilith](img/20-nc-lilith.png)
- 
-> **Gambar 20.** Keempat perintah `nc` dari Lilith ke Casper (5000), Balthasar (5000 dan 5001), dan Melchior (5000). *(Screenshot console Lilith.)*
  
 #### Pesan yang diterima di tiap node
  
@@ -693,9 +624,7 @@ cat /root/nc5001.log          # Balthasar
 | Balthasar | `nc5001.log` | halo balthasar port 5001 |
 | Melchior | `nc5000.log` | halo melchior dari lilith |
  
-![Log pesan MAGI](img/21-log-magi.png)
- 
-> **Gambar 21.** Isi file log pada Casper, Balthasar (kedua port), dan Melchior yang memuat pesan dari Lilith. *(Screenshot `cat` file log pada ketiga node.)*
+![soal7](soal1-10/7.listener-log.png)
  
 ---
 
@@ -735,10 +664,8 @@ ss -tln
 ```
  
 Pen-Pen memiliki `:80`, dan Tokyo3-Core memiliki `:80` dan `:8080`, semuanya `LISTEN`.
- 
-![Listener Pen-Pen dan Tokyo3-Core](img/22-listener-penpen-tokyo.png)
- 
-> **Gambar 22.** Output `ss -tln` pada Pen-Pen (port 80) dan Tokyo3-Core (port 80 dan 8080). *(Screenshot `ss -tln` dari kedua node.)*
+
+![soal8](soal1-10/8.listener-tokyo3-pen.png)
  
 #### `nc` dari Lilith ke tiga port
  
@@ -747,20 +674,6 @@ nc -w 3 192.242.3.195 80 < /dev/null     # Pen-Pen port 80
 nc -w 3 192.242.4.106 80 < /dev/null     # Tokyo3-Core port 80
 nc -w 3 192.242.4.106 8080 < /dev/null   # Tokyo3-Core port 8080
 ```
- 
-Balasan yang diharapkan:
- 
-```text
-Welcome to Pen-Pen
-Welcome to Tokyo3-Core
-syifa imutz
-```
- 
-Nama setelah `Welcome to` mengikuti hasil perintah `hostname` pada tiap node.
- 
-![nc dari Lilith](img/23-nc-lilith-welcome.png)
- 
-> **Gambar 23.** Tiga perintah `nc` dari Lilith ke Pen-Pen port 80, Tokyo3-Core port 80, dan Tokyo3-Core port 8080, beserta balasan `Welcome to ...` dan `syifa imutz`. *(Screenshot console Lilith.)*
  
 #### Port yang tidak dilayani langsung gagal
  
@@ -771,17 +684,16 @@ time nc -zv -w 5 192.242.3.195 22 ; echo "exit=$?"
  
 Hasil yang menunjukkan penolakan seketika: pesan `Connection refused`, `exit=1`, dan waktu `real` sekitar `0m0.0xx s`. Jika koneksi diam sampai lima detik lalu timeout, berarti paketnya dijatuhkan (`DROP`) dan bukan ditolak.
  
-![Port 22 ditolak seketika](img/24-port22-refused.png)
- 
-> **Gambar 24.** Perintah `time nc -zv -w 5 ... 22` dari Lilith ke Tokyo3-Core dan Pen-Pen. Keduanya menampilkan `Connection refused` dengan waktu kurang dari satu detik dan `exit=1`. *(Screenshot dua perintah beserta output `time`-nya.)*
+![soal8](soal1-10/8.nc-lilith.png)
  
 ---
 
 ## Soal 9
 
-> 
+> Jalur belakang diutak-atik: tengah malam masuk laporan bahwa ada yang mengutak-atik jalur belakang di sekitar Shigeru. Lilith tidak mendapat jawaban dari Armisael, padahal Armisael masih bisa ping gateway-nya sendiri. Jalankan break_routing.sh di Shigeru. Buktikan Lilith bisa ping Armisael kembali setelah perbaikan.
 
-## J.2 Metode
+
+### Metode
  
 Karena isi script tidak boleh dibaca, penyebab dicari dengan membandingkan **snapshot** kondisi Shigeru sebelum dan sesudah sabotase. Snapshot dibuat dengan `/root/snap.sh` yang mencatat alamat, link, seluruh tabel rute (`table all`), `ip rule`, tetangga ARP, parameter `sysctl` penting, semua tabel iptables, dan `tc`.
  
@@ -812,11 +724,7 @@ diff /root/sehat.txt /root/rusak.txt
  
 Setiap baris selisih adalah kandidat penyebab. Sebelum sabotase, ping Lilith ke Armisael berhasil, dan sesudah sabotase gagal, sedangkan Armisael tetap dapat mem-ping gateway-nya (`192.242.4.89`).
  
-![Ping sebelum dan sesudah sabotase](img/25-ping-sebelum-sesudah-soal9.png)
- 
-> **Gambar 25.** Ping dari Lilith ke Armisael (`192.242.4.91`): berhasil sebelum sabotase dan 100% loss sesudah `break_routing.sh` dijalankan. Di bawahnya, ping Armisael ke gateway `192.242.4.89` yang tetap berhasil. *(Screenshot ping Lilith ke Armisael sebelum dan sesudah sabotase, plus ping Armisael ke gateway.)*
- 
-## J.3 Temuan: Lima Penyebab
+### Temuan: Lima Penyebab
  
 Hasil `diff sehat.txt rusak.txt` di Shigeru:
  
@@ -835,10 +743,7 @@ Hasil `diff sehat.txt rusak.txt` di Shigeru:
 ---
 > net.ipv4.ip_forward = 0
 ```
- 
-![Diff Shigeru](img/26-diff-shigeru.png)
- 
-> **Gambar 26.** Output `diff /root/sehat.txt /root/rusak.txt` pada Shigeru yang memperlihatkan perubahan default route, `blackhole`, rule prioritas 90, `unreachable` pada table 100, dan `ip_forward` menjadi 0. *(Screenshot output diff di Shigeru.)*
+![soal9](soal1-10/9.diff-shigeru.png)
  
 | # | Temuan | Kondisi sehat |
 |---|---|---|
@@ -850,7 +755,7 @@ Hasil `diff sehat.txt rusak.txt` di Shigeru:
  
 Penyebab 4 dan 5 merupakan satu paket (policy routing): rule 90 mengarahkan paket yang masuk dari `eth2` ke table 100, dan table itu hanya berisi `unreachable default`.
  
-## J.4 Penjelasan Gejala
+### Penjelasan Gejala
  
 | Penyebab | Efek |
 |---|---|
@@ -863,7 +768,7 @@ Penyebab 4 dan 5 merupakan satu paket (policy routing): rule 90 mengarahkan pake
  
 **Kenapa Lilith ke Armisael gagal.** Paket dari Lilith harus diteruskan Shigeru dari `eth0` ke `eth2`, yang membutuhkan `ip_forward = 1`. Balasan Armisael masuk lewat `eth2`, terkena rule 90, dan ditolak sebagai `unreachable`. Dua penyebab itu menutup kedua arah komunikasi sekaligus.
  
-## J.5 Perbaikan
+### Perbaikan
  
 ```bash
 sysctl -w net.ipv4.ip_forward=1
@@ -887,14 +792,7 @@ EOF
  
 Perbaikan dilakukan bertahap dan diperiksa ulang dengan diff setelah tiap langkah, karena soal menyebut penyebab bisa lebih dari satu.
  
-## J.6 Kendala dan Solusi
- 
-| Kendala | Penyebab | Solusi |
-|---|---|---|
-| Ping Lilith ke Armisael masih gagal padahal tiga perbaikan pertama (`ip_forward`, default route, `blackhole`) sudah dilakukan | Dua penyebab lain belum dibereskan: `ip rule` prioritas 90 dan `unreachable` pada table 100 | Diff diperiksa ulang dan kedua temuan itu ditambahkan: `ip rule del priority 90` dan `ip route flush table 100` |
-| Diff pemulihan masih memiliki selisih kecil | `ip addr flush dev eth2` yang sempat dijalankan ikut menghapus alamat IPv6 link-local `eth2`, dan tabel ARP berisi entri baru (`STALE`, `FAILED` untuk Makoto yang berasal dari masa default route salah) | Hanya selisih kosmetik yang tidak memengaruhi routing IPv4. Konfigurasi `route`, `rule`, `sysctl`, `filter`, `nat`, `mangle`, `raw`, dan `tc` identik dengan kondisi sehat. Perintah `flush` ternyata tidak diperlukan untuk memperbaiki ketiga penyebab awal |
- 
-## J.7 Verifikasi
+### Verifikasi
  
 ```bash
 ip rule
@@ -904,10 +802,8 @@ diff /root/sehat.txt /root/pulih.txt
 ```
  
 Hasilnya: `ip rule` tinggal tiga baris bawaan (prioritas 0, 32766, 32767), perintah `grep` tidak menampilkan apa pun, dan diff hanya menyisakan selisih kosmetik yang dijelaskan di J.6.
- 
-![ip rule bersih dan diff pemulihan](img/27-ip-rule-bersih.png)
- 
-> **Gambar 27.** Pada Shigeru: `ip rule` yang hanya berisi tiga rule bawaan, `grep` yang kosong, dan hasil `diff sehat.txt pulih.txt` yang hanya menunjukkan selisih IPv6 link-local dan tabel ARP. *(Screenshot ketiga perintah tersebut di Shigeru.)*
+
+![soal9](soal1-10/9.pemulihan-shigeru.png)
  
 Bukti utama Soal 9, ping dari Lilith ke Armisael setelah perbaikan:
  
@@ -925,9 +821,131 @@ ping -c3 192.242.3.130     # Sachiel
 ping -c3 192.242.4.74      # Unit-01 (memastikan blackhole ke Cage hilang)
 ping -c3 8.8.8.8
 ```
- 
-![Ping setelah perbaikan](img/28-ping-pulih-soal9.png)
- 
-> **Gambar 28.** Ping dari Lilith ke Armisael setelah perbaikan (berhasil), dan ping dari Armisael ke Lilith, Sachiel, Unit-01, dan `8.8.8.8` yang semuanya berhasil. *(Screenshot semua perintah ping tersebut.)*
+
+![soal9](soal1-10/9.pemulihan-armisael.png)
+![soal9](soal1-10/9.pemulihan-lilith.png)
+![soal9](soal1-10/9.before-after-sabotage.png)
  
 ---
+
+## Soal 10
+
+> Para pilot terkunci di dalam: paginya giliran para pilot mengeluh. Unit-01, Unit-02, dan Unit-00 di Cage tidak bisa ping 8.8.8.8. Padahal Spy di Intel baik-baik saja, dan ping dari Cage ke Lilith normal. Jalankan break_nat.sh di Misato dan di Gendo. Filenya sama, dijalankan di masing-masing node. Jelaskan kenapa Cage terdampak tapi Intel tidak. Buktikan Unit-01 bisa ping 8.8.8.8, dan sebutkan di router mana alamat sumber diterjemahkan.
+
+### Analisis Gejala
+ 
+| Gejala | Artinya |
+|---|---|
+| Cage ke Lilith normal | Forwarding dan routing internal di Misato sehat. Bukan masalah `ip_forward` atau rute seperti pada Soal 9 |
+| Cage ke `8.8.8.8` gagal | Hanya jalur keluar ke internet yang rusak, sehingga kemungkinan terkait NAT atau alamat sumber |
+| Spy (Intel) normal | NAT di Gendou tidak rusak total. Kerusakan khusus pada traffic dari Cage atau yang melewati Misato |
+ 
+### Metode
+ 
+Sabotase dijalankan di kedua node (isi script tidak dibaca):
+ 
+```bash
+# di Misato, lalu di Gendou
+bash /root/break_nat.sh
+```
+ 
+Perbandingan langsung dengan snapshot sebelumnya tidak dapat dipakai, karena format `snap.sh` yang dipakai untuk kondisi normal berbeda dengan yang dipakai setelah sabotase. Penyebab karena itu diidentifikasi dengan membaca rule NAT pada kondisi rusak (`iptables -t nat -S` dan `nft list ruleset`) dan membandingkannya dengan kondisi normal yang sudah diketahui dari Soal 4: Gendou hanya memiliki satu rule `MASQUERADE`, sedangkan Misato tidak memiliki rule NAT sama sekali.
+ 
+```bash
+iptables -t nat -S
+iptables -t nat -L POSTROUTING -n -v --line-numbers
+```
+ 
+### Temuan
+ 
+| Node | Rule yang ditemukan di `POSTROUTING` (tabel `nat`) |
+|---|---|
+| Misato | `-s 192.242.4.72/29 ! -d 192.242.0.0/16 -o eth0 -j SNAT --to-source 172.31.99.1` |
+| Gendou | `-s 192.242.4.64/29 -o eth0 -j RETURN`, terletak **di depan** rule `MASQUERADE` |
+ 
+Gendou tetap memiliki rule `MASQUERADE` normal setelah rule `RETURN`:
+ 
+```text
+-A POSTROUTING -s 192.242.4.64/29 -o eth0 -j RETURN
+-A POSTROUTING -s 192.242.0.0/21 -o eth0 -j MASQUERADE
+```
+![soal10](soal1-10/10.nat-before.png)
+ 
+Kondisi node yang lain tetap diperiksa terhadap konfigurasi yang diketahui:
+ 
+| Node | Perintah | Kondisi sehat |
+|---|---|---|
+| Misato | `iptables -S`, `iptables -t mangle -S` | Semua policy `ACCEPT`, tanpa rule `-A` |
+| Misato | `ip rule`, `ip route` | Tiga rule bawaan, dan `default via 192.242.4.149` |
+| Gendou | `iptables -S` | Sepuluh baris dari Soal 5 |
+| Gendou | `iptables -t mangle -S`, `ip rule` | Tanpa rule `-A`, dan tiga rule bawaan |
+| Keduanya | `sysctl net.ipv4.ip_forward` | `1` |
+ 
+### Penjelasan Gejala
+ 
+**Rule SNAT di Misato.** Rule ini hanya berlaku untuk subnet Cage (`192.242.4.72/29`) dan hanya untuk tujuan di luar `192.242.0.0/16`.
+ 
+- **Cage ke Lilith tetap normal.** Tujuannya berada di dalam `192.242.0.0/16`, sehingga dikecualikan oleh `! -d` dan tidak terkena SNAT.
+- **Cage ke `8.8.8.8` gagal.** Alamat sumber paket diubah menjadi `172.31.99.1`. Saat tiba di Gendou, alamat itu bukan bagian dari `192.242.0.0/21`, sehingga tidak cocok dengan rule `FORWARD -s 192.242.0.0/21 -o eth0` dari Soal 5 dan jatuh ke policy `DROP`. Seandainya lolos pun, `MASQUERADE` di Gendou tidak akan menerjemahkannya karena filter `-s` tidak cocok, dan internet tidak dapat membalas ke alamat itu.
+**Kenapa Intel tidak terdampak.** Spy terhubung lewat Kaji, bukan Misato, sehingga jalurnya tidak melewati rule SNAT di Misato. Subnet Intel (`192.242.4.100/30`) juga bukan target rule mana pun di Gendou.
+ 
+**Rule RETURN di Gendou.** Rule ini mengecualikan subnet `192.242.4.64/29` dari `MASQUERADE`: paket yang cocok dengan `RETURN` meninggalkan chain tanpa diterjemahkan. Pada alokasi VLSM kelompok ini, `192.242.4.64/29` adalah subnet **Terminal** (Magi-Casper, Balthasar, Melchior), bukan Cage. Dampaknya, node MAGI tidak bisa terhubung ke internet karena alamat sumbernya tidak diterjemahkan. Rule itu tetap dihapus karena merupakan bagian dari sabotase NAT.
+ 
+**Di router mana alamat sumber diterjemahkan.** Pada kondisi normal, alamat sumber hanya diterjemahkan di **Gendou** lewat `MASQUERADE` pada `POSTROUTING`. Pada kondisi rusak, Misato ikut menerjemahkan lewat SNAT, dan inilah penyebab gejala Cage.
+ 
+### Perbaikan
+ 
+Rule dihapus berdasarkan nomor baris supaya tidak salah ketik. Nomor baris dilihat dulu:
+ 
+```bash
+iptables -t nat -L POSTROUTING -n -v --line-numbers
+```
+ 
+**Misato:**
+ 
+```bash
+iptables -t nat -D POSTROUTING 1
+iptables -t nat -S
+```
+ 
+**Gendou** (hanya baris yang berisi `RETURN`, bukan `MASQUERADE`):
+ 
+```bash
+iptables -t nat -D POSTROUTING 1
+iptables -t nat -S
+```
+ 
+Perintah `iptables -F` atau `iptables -t nat -F` sengaja tidak dipakai sebagai jalan pintas: di Gendou ia juga akan menghapus rule `MASQUERADE` dari Soal 4, dan soal ini meminta semua penyebab ditemukan dan dijelaskan satu per satu.
+
+![soal10](soal1-10/10.nat-after.png)
+ 
+### Verifikasi
+ 
+```bash
+# dari Unit-01 (bukti wajib Soal 10)
+ping -c3 8.8.8.8
+ 
+# dari Unit-02 dan Unit-00
+ping -c3 8.8.8.8
+ 
+# dari Spy (tetap berhasil)
+ping -c3 8.8.8.8
+ 
+# dari Casper (memastikan rule RETURN di Gendou tidak lagi merusak Terminal)
+ping -c3 8.8.8.8
+```
+![soal10](soal1-10/10.ping-nodes.png)
+ 
+#### Bukti letak penerjemahan alamat sumber
+ 
+`tcpdump` dipakai untuk melihat alamat sumber paket di tiap titik jalur Unit-01 ke internet (paket `tcpdump` dipasang terlebih dahulu dengan `apt-get install -y tcpdump`):
+ 
+```bash
+# di Misato: sumber harus masih 192.242.4.74 (belum diterjemahkan)
+tcpdump -ni eth0 icmp
+ 
+# di Gendou: sumber harus 192.168.122.x (sudah diterjemahkan)
+tcpdump -ni eth0 icmp
+iptables -t nat -L POSTROUTING -n -v
+```
+![soal10](soal1-10/10.tcpdump.png)
