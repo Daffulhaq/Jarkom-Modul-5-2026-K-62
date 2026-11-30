@@ -949,3 +949,627 @@ tcpdump -ni eth0 icmp
 iptables -t nat -L POSTROUTING -n -v
 ```
 ![soal10](soal1-10/10.tcpdump.png)
+
+---
+
+## Soal 11
+
+Magi-Casper harus menjadi hantu: paket `echo-request` yang masuk dibuang sehingga tidak ada yang bisa mem-pingnya, tetapi Casper tetap boleh mem-ping node lain, `OUTPUT` tetap `ACCEPT`, dan TCP `5000` tetap melayani pesan.
+
+### Langkah Pengerjaan
+
+Script `/root/casper_hantu.sh` membangun ulang chain `INPUT` Casper dengan urutan:
+
+```bash
+iptables -P INPUT ACCEPT
+iptables -P OUTPUT ACCEPT
+iptables -F INPUT
+iptables -A INPUT -i lo -j ACCEPT
+iptables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+iptables -A INPUT -p icmp --icmp-type echo-request -j DROP
+iptables -A INPUT -p tcp --dport 5000 -j ACCEPT
+iptables -P INPUT DROP
+```
+
+Urutan ini penting: rule `ESTABLISHED,RELATED` membolehkan balasan ping yang dimulai Casper sendiri masuk, sedangkan `echo-request` dari node lain kena `DROP`. Port `5000` diletakkan sebelum policy `DROP` agar listener tetap bisa diakses.
+
+### Testing dan Dokumentasi
+
+```bash
+# di Magi-Casper
+bash /root/casper_hantu.sh
+ping -c 2 192.242.4.67
+ping -c 3 192.242.4.82
+
+# di Magi-Balthasar
+ping -c 3 192.242.4.66
+
+# di Lilith
+ping -c 2 192.242.4.66
+
+# di Unit-00
+echo halo | nc -w 3 192.242.4.66 5000; echo "exit=$?"
+
+# di Magi-Casper
+cat /tmp/casper5000.txt
+```
+
+![soal11](assets/11.casper-hantu-aktif-dan-ping-keluar.png)
+
+Script berhasil aktif dengan policy `-P INPUT DROP`. Ping keluar dari Casper ke Balthasar (`192.242.4.67`) dan Lilith (`192.242.4.82`) balas semua, menunjukkan bahwa `ESTABLISHED,RELATED` bekerja.
+
+![soal11](assets/11.ping-balthasar-ke-casper-gagal.png)
+
+![soal11](assets/11.ping-lilith-ke-casper-gagal.png)
+
+Ping masuk dari Balthasar (3 paket) dan Lilith (2 paket) sama-sama `100% packet loss`, sesuai hardening yang diminta.
+
+![soal11](assets/11.nc-unit00-port5000-exit0.png)
+
+`nc` dari Unit-00 ke port `5000` menghasilkan `exit=0`, sehingga koneksi TCP ke Casper masih diterima.
+
+![soal11](assets/11.log-casper5000-kosong.png)
+
+Isi `/tmp/casper5000.txt` ternyata kosong. Penjelasannya ada di subbagian **Kendala** di bawah.
+
+### Kendala
+
+Isi `/tmp/casper5000.txt` kosong walaupun `nc` dari Unit-00 menghasilkan `exit=0`. Listener dari Soal 7 ternyata masih berjalan sebagai `/bin/nc.traditional -l -p 5000` dan menulis ke `/root/nc5000.log`; pola `nc -l -p 5000` di `ensure_listener` tidak cocok dengan path tersebut, sehingga `casper_hantu.sh` mencoba membuat listener kedua. Listener kedua gagal bind karena port `5000` sudah dipakai, jadi pesan tetap masuk ke log lama dan file `/tmp/casper5000.txt` tidak pernah terisi.
+
+---
+
+## Soal 12
+
+Firewall Casper diacak oleh `break_fw.sh`. Teknisi harus memperbaikinya tanpa membaca isi script perusak, dan hardening soal 11 tidak boleh hilang.
+
+### Langkah Pengerjaan
+
+Urutan yang wajib dipakai:
+
+```bash
+# di Magi-Casper
+bash /root/break_fw.sh
+bash /root/fix_casper.sh
+```
+
+`fix_casper.sh` tidak menambal satu baris, melainkan memanggil ulang `casper_hantu.sh` sehingga kondisi akhir dibangun dari nol. Dengan demikian tiga hal yang mungkin ikut rusak—policy `INPUT`, rule `ESTABLISHED,RELATED`, dan rule TCP `5000`—semua kembali ke kondisi benar.
+
+### Testing dan Dokumentasi
+
+```bash
+# di Magi-Casper
+iptables -S INPUT | head -n 1
+ping -c 3 8.8.8.8
+apt-get update
+
+# di Unit-00
+echo halo | nc -w 3 192.242.4.66 5000; echo "exit=$?"
+
+# di Magi-Balthasar
+ping -c 3 192.242.4.66
+
+# di Lilith
+ping -c 2 192.242.4.66
+
+# di Magi-Casper
+cat /tmp/casper5000.txt
+```
+
+![soal12](assets/12.break-dan-fix-casper.png)
+
+Layar menunjukkan `Script sudah dirusak`, lalu `fix_casper.sh` mengembalikan `Casper ghost aktif` dengan `-P INPUT DROP` dan menampilkan `Perbaikan soal 12 selesai.`
+
+![soal12](assets/12.input-drop-ping-apt-berhasil.png)
+
+Policy `INPUT` tetap `DROP`, sementara `ping -c 3 8.8.8.8` balas 3/3 dan `apt-get update` berhasil. Ini membuktikan `OUTPUT ACCEPT` serta rule `ESTABLISHED,RELATED` sudah pulih.
+
+![soal12](assets/12.nc-unit00-setelah-fix-exit0.png)
+
+`nc` dari Unit-00 ke `5000` kembali `exit=0`.
+
+![soal12](assets/12.ping-balthasar-masih-gagal.png)
+
+![soal12](assets/12.ping-lilith-masih-gagal.png)
+
+Ping ke Casper dari Balthasar dan Lilith tetap gagal, jadi perbaikan tidak membatalkan hardening soal 11.
+
+![soal12](assets/12.log-casper5000-kosong.png)
+
+Sama seperti soal 11, file log `/tmp/casper5000.txt` masih kosong.
+
+### Kendala
+
+Setelah `fix_casper.sh`, `nc` dari Unit-00 tetap `exit=0`, tetapi `/tmp/casper5000.txt` tidak terisi. Penyebabnya sama dengan Soal 11: `fix_casper.sh` memanggil ulang `casper_hantu.sh`, sedangkan listener yang benar-benar melayani port `5000` masih listener lama dari Soal 7 yang menulis ke `/root/nc5000.log`. Perbaikan firewall sendiri berhasil—policy `INPUT` kembali `DROP`, ping ke internet dan `apt-get update` pulih—hanya bukti log yang tidak muncul di path yang diperiksa.
+
+---
+
+## Soal 13
+
+Magi-Balthasar hanya boleh menerima koneksi `5000`/`5001` dari Magi-Casper dan kategori Pilot. Klien lain harus ditolak seketika, bukan menggantung.
+
+### Langkah Pengerjaan
+
+Di `/root/balthasar_firewall.sh`, whitelist dibuat untuk:
+
+```text
+192.242.4.66   (Magi-Casper)
+192.242.4.74   (Unit-01)
+192.242.4.75   (Unit-02)
+192.242.4.76   (Unit-00)
+192.242.3.130  (Sachiel)
+```
+
+Rule yang dipakai adalah `ACCEPT` multiport `5000,5001` untuk sumber tersebut, lalu `REJECT --reject-with tcp-reset` untuk `0.0.0.0/0`. Rule `ESTABLISHED,RELATED` tetap di atas agar Balthasar sendiri masih bisa internet.
+
+### Testing dan Dokumentasi
+
+```bash
+# di Magi-Balthasar
+bash /root/balthasar_firewall.sh
+iptables -L INPUT -n -v --line-numbers
+```
+
+![soal13](assets/13.balthasar-firewall-rules.png)
+
+Tampilan `iptables -L INPUT -n -v --line-numbers` menunjukkan enam baris `ACCEPT` untuk sumber yang diizinkan dan satu baris `REJECT ... reject-with tcp-reset` untuk semua alamat lain. Uji klien dari Unit-01, Lilith, dan Magi-Melchior tidak memiliki screenshot, sehingga tidak dimasukkan sesuai instruksi.
+
+---
+
+## Soal 14
+
+Pen-Pen melayani Pilot pukul 08.00–16.00 WIB hari kerja dan Staf pukul 17.00–23.00 WIB. Dummy-Plug, Entry-Plug, dan Spy tetap ditolak. Jam sistem tidak diubah; jadwal WIB dikonversi ke UTC oleh script (`-7 jam`).
+
+### Langkah Pengerjaan
+
+Variabel di awal `/root/penpen_firewall.sh`:
+
+```bash
+PILOT_START="08:00"
+PILOT_STOP="16:00"
+PILOT_DAYS="Mon,Tue,Wed,Thu,Fri"
+STAF_START="17:00"
+STAF_STOP="23:00"
+```
+
+Script menjadikan jadwal itu `01:00–09:00 UTC` untuk Pilot dan `10:00–16:00 UTC` untuk Staf. Untuk kategori Dummy, rule `REJECT --reject-with icmp-port-unreachable` dipasang lebih dulu untuk ICMP dan `REJECT --reject-with tcp-reset` untuk TCP `80`.
+
+### Testing dan Dokumentasi
+
+```bash
+# dari node yang seharusnya diizinkan (Pilot/Staf)
+ping -c 2 192.242.3.195
+```
+
+![soal14](assets/14.ping-ke-penpen-ditolak-di-luar-jadwal.png)
+
+Ping ke Pen-Pen ditolak dengan `Destination Port Unreachable`: 2 paket terkirim, 0 diterima, `+2 errors`, `100% packet loss`. Penolakan ini muncul karena pengujian dilakukan di luar jadwal yang diizinkan, sehingga hasilnya tidak sesuai harapan.
+
+### Kendala
+
+Pengujian dilakukan pada hari **Minggu sekitar pukul 22.40 WIB**, sehingga berada di luar jadwal yang ditetapkan: Pilot hanya Senin–Jumat `08.00–16.00` dan Staf hanya Senin–Jumat `17.00–23.00`. Karena itu ping dari node yang seharusnya diizinkan tetap ditolak dan pengujian jendela waktu yang “cocok” tidak bisa berhasil, sehingga tidak ada screenshot hasil yang diterima. 
+
+---
+
+## Soal 15
+
+Tokyo3-Core membatasi `echo-request` yang masuk menjadi maksimal `5 paket/detik` dengan `burst 5`; kelebihnya `DROP`. Ping keluar Tokyo3-Core tidak dibatasi karena lewat `OUTPUT`, bukan `INPUT`.
+
+### Langkah Pengerjaan
+
+Satu script `/root/tokyo3_firewall.sh` dipakai bersama soal 16. Bagian pembatas ping:
+
+```bash
+iptables -A INPUT -p icmp --icmp-type echo-request \
+  -m limit --limit 5/second --limit-burst 5 -j ACCEPT
+iptables -A INPUT -p icmp --icmp-type echo-request -j DROP
+```
+
+### Testing dan Dokumentasi
+
+```bash
+# di Tokyo3-Core
+bash /root/tokyo3_firewall.sh
+iptables -L INPUT -n -v --line-numbers
+
+# di Lilith
+ping -i 0.1 -c 50 192.242.4.106
+for i in 1 2 3; do ping -c 1 192.242.4.106; sleep 3; done
+```
+
+![soal15](assets/15-16.tokyo3-firewall-rules.png)
+
+Rule terpasang: `ESTABLISHED,RELATED ACCEPT`, dua rule LOG/REJECT untuk Dummy-Plug, lalu rule limit `5/second burst 5` dan `DROP`.
+
+![soal15](assets/15.ping-burst-50-berhasil.png)
+
+Ping cepat 50 paket justru balas 50/50 (`0% packet loss`), bukan sebagian hilang seperti harapan. Penjelasannya ada di subbagian **Kendala** di bawah.
+
+![soal15](assets/15.counter-setelah-burst.png)
+
+Counter menunjukkan baris `ESTABLISHED,RELATED ACCEPT` sangat besar, baris limit naik, tetapi baris `DROP` tetap `0`.
+
+![soal15](assets/15.ping-jarak-3x-berhasil.png)
+
+![soal15](assets/15.counter-setelah-ping-jarak.png)
+
+Ping tiga kali dengan jeda 3 detik semuanya berhasil dan counter `DROP` tetap `0`, sesuai perilaku traffic di bawah batas.
+
+### Kendala
+
+Ping cepat `-i 0.1 -c 50` seharusnya melewati batas `5 paket/detik`, tetapi hasilnya tetap 50/50 dengan counter `DROP` `0`. Hal ini terjadi karena rule `-m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT` berada **sebelum** rule limit. Setelah paket pertama dan balasannya membentuk entri conntrack ICMP, `echo-request` berikutnya dengan ID yang sama dianggap `ESTABLISHED`, sehingga langsung di-`ACCEPT` dan tidak pernah diuji oleh `-m limit`. Agar pembatasan benar-benar bekerja, rule limit untuk ICMP baru harus diletakkan sebelum rule `ESTABLISHED,RELATED`, atau rule tersebut dibatasi hanya untuk trafik selain ICMP `NEW`.
+
+---
+
+## Soal 16
+
+Semua TCP dari Dummy-Plug (`192.242.4.51`) ke port `22`, `23`, dan `3306` di Tokyo3-Core harus di-`LOG` dengan prefix `SCAN-NERV: ` lalu di-`REJECT --reject-with tcp-reset`. Port `80` dan `8080` tidak boleh tersentuh.
+
+### Langkah Pengerjaan
+
+Rule yang dipakai:
+
+```bash
+iptables -A INPUT -p tcp -s 192.242.4.51 -m multiport --dports 22,23,3306 \
+  -j LOG --log-prefix "SCAN-NERV: " --log-level 4
+iptables -A INPUT -p tcp -s 192.242.4.51 -m multiport --dports 22,23,3306 \
+  -j REJECT --reject-with tcp-reset
+```
+
+Karena log kernel sering tidak tampak di dalam container, bukti utamanya adalah counter rule `LOG` dan `REJECT`.
+
+### Testing dan Dokumentasi
+
+```bash
+# di Dummy-Plug
+for p in 22 23 3306; do echo "scan" | nc -w 3 192.242.4.106 $p; echo "port=$p exit=$?"; done
+
+echo "web" | nc -w 3 192.242.4.106 80; echo "exit=$?"
+echo "alt" | nc -w 3 192.242.4.106 8080; echo "exit=$?"
+
+# di Tokyo3-Core
+iptables -L INPUT -n -v --line-numbers
+
+cat /tmp/tokyo80.txt /tmp/tokyo8080.txt
+```
+
+![soal16](assets/16.scan-dummy-port-22-23-3306-exit1.png)
+
+Ketiga port scan langsung gagal dengan `exit=1`, bukan timeout, menandakan `tcp-reset` bekerja.
+
+![soal16](assets/16.counter-log-reject-naik.png)
+
+Counter `LOG` dan `REJECT` masing-masing naik 3 paket setelah scan.
+
+![soal16](assets/16.nc-dummy-port80-welcome.png)
+
+Port `80` tetap membalas `Welcome to Toky03-Core` dengan `exit=0`.
+
+![soal16](assets/16.nc-dummy-port8080-syifa-dan-log.png)
+
+Port `8080` membalas `syifa imutz` dengan `exit=0`. Saat itu nama file log lupa, sehingga beberapa nama file ditebak dan hasilnya tidak menampilkan isi.
+
+![soal16](assets/16.counter-setelah-port80-8080.png)
+
+Counter akhir tetap menunjukkan `LOG=3`, `REJECT=3`, `ACCEPT limit=252`, dan `DROP=0`. Trafik ke `80`/`8080` tidak kena rule scan.
+
+### Kendala
+
+Pada screenshot terlihat beberapa `cat` ke nama file yang tidak ada (`/tmp/tokyo39000.txt` dan `/tmp/tokyo9000.txt`), sedangkan dua nama lainnya tidak menampilkan isi. Saat pengujian saya lupa nama file yang sebenarnya dipakai listener, sehingga nama-nama itu hanya tebakan untuk mencari tahu ke mana pesan tersimpan. Selain itu, listener dari Soal 8 memang langsung menjawab lewat socket (`echo "Welcome..." | nc -l -p 80`) dan tidak menulis ke file; listener baru yang dibuat `tokyo3_firewall.sh` untuk mengisi `/tmp/tokyo80.txt` dan `/tmp/tokyo8080.txt` gagal bind karena port `80`/`8080` sudah dipakai. Karena itu bukti yang valid tetap berasal dari jawaban `nc` dan counter `LOG`/`REJECT`, bukan dari isi file log.
+
+---
+
+## Soal 17
+
+Koneksi TCP dari Magi-Casper ke alamat Zeruel `192.242.4.90:9000` harus dialihkan di Fuyutsuki ke Pen-Pen `192.242.3.195:9000`. ICMP tidak boleh dialihkan, dan balasan tampak seolah datang dari Zeruel.
+
+### Langkah Pengerjaan
+
+Di Fuyutsuki:
+
+```bash
+iptables -t nat -A PREROUTING -i eth3 -p tcp \
+  -s 192.242.4.66 -d 192.242.4.90 --dport 9000 \
+  -j DNAT --to-destination 192.242.3.195:9000
+
+iptables -A FORWARD -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+iptables -A FORWARD -i eth3 -o eth2 -p tcp \
+  -s 192.242.4.66 -d 192.242.3.195 --dport 9000 -j ACCEPT
+```
+
+Listener disiapkan di Pen-Pen dan Zeruel:
+
+```bash
+# di Pen-Pen
+while true; do nc -l -p 9000 >> /tmp/penpen9000.txt; done &
+
+# di Zeruel
+while true; do nc -l -p 9000 >> /tmp/zeruel9000.txt; done &
+```
+
+### Testing dan Dokumentasi
+
+```bash
+# di Pen-Pen
+while true; do nc -l -p 9000 >> /tmp/penpen9000.txt; done &
+
+# di Zeruel
+while true; do nc -l -p 9000 >> /tmp/zerue19000.txt; done &
+
+# di Fuyutsuki
+bash /root/fuyutsuki_dnat.sh
+conntrack -L 2>/dev/null | grep 9000
+
+# di Magi-Casper
+echo "rahasia" | nc -w 3 192.242.4.90 9000; echo "exit=$?"
+ping -c 3 192.242.4.90
+
+# di Pen-Pen dan Zeruel
+cat /tmp/penpen9000.txt
+cat /tmp/zerue19000.txt
+```
+
+![soal17](assets/17.listener-penpen9000.png)
+
+![soal17](assets/17.listener-zeruel9000-typo.png)
+
+Kedua listener aktif, tetapi nama file di Zeruel tertulis `/tmp/zerue19000.txt`, bukan `/tmp/zeruel9000.txt`.
+
+![soal17](assets/17.fuyutsuki-dnat-conntrack-gagal.png)
+
+Rule DNAT berhasil dipasang: `tcp dpt:9000` dari `192.242.4.66` ke `192.242.4.90` diterjemahkan ke `192.242.3.195:9000`. Namun instalasi `conntrack` gagal dengan `E: Unable to locate package conntrack`.
+
+![soal17](assets/17.conntrack-grep-9000-kosong.png)
+
+Akibatnya `conntrack -L | grep 9000` tidak menampilkan apa pun.
+
+![soal17](assets/17.nc-casper-ke-zeruel-exit0-dan-ping.png)
+
+Dari Casper, `nc` ke `192.242.4.90:9000` `exit=0`, dan ping ke `192.242.4.90` tetap 3/3. Ini membuktikan DNAT hanya untuk TCP, bukan ICMP.
+
+![soal17](assets/17.log-penpen-berisi-rahasia.png)
+
+Pesan `rahasia` benar-benar masuk ke `/tmp/penpen9000.txt`, yaitu log Pen-Pen.
+
+![soal17](assets/17.log-zeruel9000-kosong.png)
+
+Log Zeruel kosong untuk pesan Casper, sesuai harapan karena trafiknya sudah dialihkan. Karena nama file yang dibaca saat pengujian tidak persis `zeruel9000.txt`, bukti ini dibahas lagi di bawah.
+
+### Kendala
+
+Instalasi `conntrack` di Fuyutsuki gagal dengan `E: Unable to locate package conntrack`, sehingga `conntrack -L | grep 9000` tidak menampilkan apa pun. Script memanggil `apt-get install -y conntrack` tanpa `apt-get update` lebih dulu, dan paket dengan nama itu tidak tersedia di indeks repository yang dipakai. Karena perintahnya diberi `|| true`, script tetap melanjutkan pemasangan rule DNAT; yang hilang hanya alat pembuktian `conntrack`.
+
+Selain itu, listener Zeruel memakai nama `/tmp/zerue19000.txt`, bukan `/tmp/zeruel9000.txt`, karena salah ketik saat menulis perintah. Rule DNAT dan log Pen-Pen tetap benar—pesan `rahasia` masuk ke `/tmp/penpen9000.txt`—tetapi bukti “log Zeruel kosong” tidak bisa dijadikan dasar yang kuat karena path yang dibaca memang bukan path yang dimaksud.
+
+---
+
+## Soal 18
+
+Shigeru harus meloloskan ping dari Terminal (`192.242.4.64/29`) ke Monolith (`192.242.4.88/29`) dan Radar (`192.242.4.56/29`), membiarkan balasan `ESTABLISHED,RELATED`, tetapi memblokir koneksi baru lain dari arah uplink `eth0` (Gendou) ke zona tersebut.
+
+### Langkah Pengerjaan
+
+Ringkasan rule di `/root/shigeru_firewall.sh`:
+
+```bash
+iptables -A FORWARD -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+iptables -A FORWARD -s 192.242.4.88/29 -j ACCEPT
+iptables -A FORWARD -s 192.242.4.56/29 -j ACCEPT
+iptables -A FORWARD -i eth0 -p icmp --icmp-type echo-request \
+  -s 192.242.4.64/29 -d 192.242.4.88/29 -j ACCEPT
+iptables -A FORWARD -i eth0 -p icmp --icmp-type echo-request \
+  -s 192.242.4.64/29 -d 192.242.4.56/29 -j ACCEPT
+iptables -A FORWARD -i eth0 -d 192.242.4.88/29 -j DROP
+iptables -A FORWARD -i eth0 -d 192.242.4.56/29 -j DROP
+```
+
+### Testing dan Dokumentasi
+
+```bash
+# di Shigeru
+bash /root/shigeru_firewall.sh
+iptables -L FORWARD -n -v --line-numbers
+
+# di Magi-Casper
+ping -c 3 192.242.4.90
+
+# di Lilith
+ping -c 4 192.242.4.90
+```
+
+![soal18](assets/18-19.shigeru-forward-rules.png)
+
+Rule `FORWARD` menampilkan pengecualian Terminal dalam bentuk dua baris `icmp type 8 ACCEPT`, diapit rule `DROP` untuk tujuan Monolith dan Radar. Rule Armisael juga terlihat di bagian atas.
+
+![soal18](assets/18.ping-casper-ke-zeruel-berhasil.png)
+
+Ping dari Magi-Casper (bagian Terminal) ke Zeruel berhasil 3/3.
+
+![soal18](assets/18.ping-lilith-ke-zeruel-gagal.png)
+
+Ping dari Lilith ke Zeruel gagal 4/4, sesuai aturan blokir koneksi baru dari uplink.
+
+---
+
+## Soal 19
+
+Armisael (`192.242.4.91`) harus terisolasi total di Shigeru, baik sebagai sumber maupun tujuan. Zeruel (`192.242.4.90`) tidak boleh ikut terkena isolasi.
+
+### Langkah Pengerjaan
+
+Isolasi Armisael diletakkan sebelum rule zona:
+
+```bash
+iptables -A INPUT -s 192.242.4.91/32 -j DROP
+iptables -A OUTPUT -d 192.242.4.91/32 -j DROP
+iptables -A FORWARD -s 192.242.4.91/32 -j DROP
+iptables -A FORWARD -d 192.242.4.91/32 -j DROP
+```
+
+Listener port `9000` disiapkan di Armisael, Zeruel, dan Lilith:
+
+```bash
+while true; do nc -l -p 9000 >> /tmp/armisae19000.txt; done &
+while true; do nc -l -p 9000 >> /tmp/zerue19000.txt; done &
+while true; do nc -l -p 9000 >> /tmp/1i1ith9000.txt; done &
+```
+
+### Testing dan Dokumentasi
+
+```bash
+# di Armisael
+while true; do nc -l -p 9000 >> /tmp/armisae19000.txt; done &
+
+# di Zeruel
+while true; do nc -l -p 9000 >> /tmp/zerue19000.txt; done &
+
+# di Lilith
+while true; do nc -l -p 9000 >> /tmp/1i1ith9000.txt; done &
+
+# di Armisael
+ping -c 3 8.8.8.8
+echo x | nc -w 3 8.8.8.8 53; echo "exit=$?"
+ping -c 3 192.242.4.90
+echo x | nc -w 3 192.242.4.90 9000; echo "exit=$?"
+ping -c 3 192.242.4.82
+echo x | nc -w 3 192.242.4.82 9000; echo "exit=$?"
+
+# di Zeruel
+ping -c 3 8.8.8.8
+echo x | nc -w 3 8.8.8.8 53; echo "exit=$?"
+ping -c 3 192.242.4.82
+echo x | nc -w 3 192.242.4.82 9000; echo "exit=$?"
+
+# di Lilith
+cat /tmp/1i1ith9000.txt
+```
+
+![soal19](assets/19.listener-armisael9000-typo.png)
+
+![soal19](assets/19.listener-zeruel9000-typo.png)
+
+![soal19](assets/19.listener-lilith9000-typo.png)
+
+Ketiga listener aktif, tetapi nama file yang dipakai adalah `/tmp/armisae19000.txt`, `/tmp/zerue19000.txt`, dan `/tmp/1i1ith9000.txt`.
+
+![soal19](assets/19.armisael-ke-internet-dan-zeruel.png)
+
+Dari Armisael, ping ke `8.8.8.8` gagal dan `nc` ke `8.8.8.8:53` `exit=1`, tetapi ping ke Zeruel `192.242.4.90` justru berhasil 3/3 dan `nc` ke `192.242.4.90:9000` `exit=0`. Ini tidak sesuai harapan dan dijelaskan di bawah.
+
+![soal19](assets/19.armisael-ke-lilith-gagal.png)
+
+Ping ke Lilith `192.242.4.82` gagal dan `nc` ke port `9000` `exit=1`, sesuai isolasi untuk tujuan di luar satu segmen langsung.
+
+![soal19](assets/19.zeruel-ping-internet-berhasil.png)
+
+![soal19](assets/19.zeruel-nc-internet-dan-lilith-berhasil.png)
+
+Zeruel tetap normal: ping `8.8.8.8` 3/3, `nc` ke `8.8.8.8:53` `exit=0`, ping ke Lilith berhasil, dan `nc` ke Lilith `9000` `exit=0`.
+
+![soal19](assets/19.log-lilith9000-kosong.png)
+
+File log Lilith yang dibaca ternyata kosong walaupun `nc` dari Zeruel `exit=0`. Penjelasannya ada di bawah.
+
+### Kendala
+
+Armisael masih bisa `ping -c 3 192.242.4.90` dan `nc` ke `192.242.4.90:9000` dengan `exit=0`, padahal seharusnya terisolasi penuh. Armisael dan Zeruel berada dalam satu LAN Monolith `192.242.4.88/29` di belakang switch yang sama, sehingga paket Armisael ke Zeruel di-*switch* langsung di layer 2 dan tidak pernah melewati chain `FORWARD` maupun `OUTPUT` Shigeru. Akibatnya rule `iptables -s 192.242.4.91/32 -j DROP` tidak pernah melihat paket tersebut. Isolasi penuh memerlukan pemisahan VLAN/port switch atau *filtering* di layer 2, bukan hanya `iptables` di router.
+
+File log Lilith juga kosong walaupun `nc` dari Zeruel `exit=0`. Nama file yang dipakai listener dan `cat` adalah `/tmp/1i1ith9000.txt` (huruf `1` dan `l` tertukar), bukan `/tmp/lilith9000.txt`; selain itu isi log belum terlihat saat screenshot diambil, kemungkinan karena buffer `nc -l` belum ter-flush. Bukti keberhasilan yang kuat adalah `exit=0` dari sisi Zeruel, sedangkan bukti log tidak dapat dipakai.
+
+---
+
+## Soal 20
+
+Uji kebakaran: pada tiga node (minimal satu router), simpan `iptables-save`, hapus seluruh rule termasuk `nat`, hapus rute buatan, jalankan ulang script rute, restore rule, lalu ulangi dua kali. Hasil restore pertama dan kedua harus identik dan tidak ada duplikasi.
+
+Node yang dipilih: **Misato, Fuyutsuki, Shigeru** (semuanya router).
+
+### Langkah Pengerjaan
+
+Di masing-masing node dijalankan:
+
+```bash
+# di Misato
+bash /root/fire_drill.sh misato
+
+# di Fuyutsuki
+bash /root/fire_drill.sh fuyutsuki
+
+# di Shigeru
+bash /root/fire_drill.sh shigeru
+```
+
+Script melakukan urutan: `iptables-save > /root/<nama>.rules` → hapus rule filter/nat/mangle dan kembalikan policy `ACCEPT` → hapus rute statis dengan `via` → jalankan `/root/<nama>.sh` → `iptables-restore < /root/<nama>.rules`. Karena `iptables-restore` mengganti seluruh rule (bukan `--noflush`), rule tidak menumpuk.
+
+### Testing dan Dokumentasi
+
+```bash
+bash /root/fire_drill.sh misato
+bash /root/fire_drill.sh fuyutsuki
+bash /root/fire_drill.sh shigeru
+```
+
+![soal20](assets/20.fire-drill-misato-identik.png)
+
+Misato: restore ke-1 dan ke-2 sama, `filter=3`, `nat=4`, `route=3`, dan ditampilkan `IDENTIK: filter, nat, dan route tidak dobel.`
+
+![soal20](assets/20.fire-drill-fuyutsuki-identik.png)
+
+Fuyutsuki: `filter=5`, `nat=5`, `route=7`, dua restore identik.
+
+![soal20](assets/20.fire-drill-shigeru-identik.png)
+
+Shigeru: `filter=15`, `nat=4`, `route=5`, dua restore identik.
+
+Uji fungsional setelah restore:
+
+```bash
+# dari Unit-01 dan node lain di jalur Misato
+ping -c 4 8.8.8.8
+ping -c 3 8.8.8.8
+
+# dari Magi-Casper
+echo x | nc -w 3 192.242.4.90 9000; echo "exit=$?"
+ping -c 3 192.242.4.90
+
+# dari Lilith
+ping -c 4 192.242.4.90
+
+# dari sisi Zeruel (TTL 64, satu segmen/lokal)
+ping -c 3 192.242.4.90
+```
+
+![soal20](assets/20.ping-unit01-internet-berhasil.png)
+
+![soal20](assets/20.ping-node-lain-internet-berhasil.png)
+
+Akses internet dari jalur Misato masih normal setelah rule dan rute dipulihkan.
+
+![soal20](assets/20.nc-casper-ke-penpen-exit0.png)
+
+DNAT Fuyutsuki masih bekerja: `nc` dari Casper ke `192.242.4.90:9000` `exit=0`.
+
+![soal20](assets/20.ping-casper-ke-zeruel-berhasil.png)
+
+![soal20](assets/20.ping-lilith-ke-zeruel-gagal.png)
+
+Kebijakan Shigeru juga utuh: Casper boleh ping Zeruel, Lilith tetap ditolak.
+
+![soal20](assets/20.ping-lokal-zeruel-berhasil.png)
+
+Ping ke `192.242.4.90` dari sisi yang ber-TTL 64 tetap balas 3/3, menegaskan Zeruel hidup setelah restore.
+
+Bukti rule dan rute akhir:
+
+![soal20](assets/20.shigeru-iptables-filter.png)
+
+![soal20](assets/20.shigeru-nat-dan-route.png)
+
+Filter Shigeru, tabel `nat`, dan `ip route` masih memuat rule yang diharapkan tanpa duplikasi. Tabel `nat` hanya berisi policy default, sesuai kondisi Shigeru yang memang tidak punya rule NAT.
+
+![soal20](assets/20.misato-iptables-nat-route.png)
+
+Misato kembali ke konfigurasi setelah perbaikan soal 10: tidak ada rule SNAT buatan, default route lewat `192.242.4.149`.
+
+![soal20](assets/20.fuyutsuki-iptables-nat-route.png)
+
+Fuyutsuki masih menyimpan rule `DNAT 192.242.4.66 → 192.242.4.90:9000 → 192.242.3.195:9000` beserta rule `FORWARD` pendukungnya.
